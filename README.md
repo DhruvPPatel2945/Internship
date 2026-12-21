@@ -153,14 +153,3 @@ proofs:
 See [DESIGN.md](DESIGN.md) for the full data model, algorithms, edge cases,
 and the deliberate Stage-1 scope limits (one SKU per reservation, SQLite
 with a PostgreSQL-ready design, library + CLI ahead of an HTTP layer).
-
-## Submission checklist
-
-- [x] Design note before code — `DESIGN.md`
-- [x] Concurrency-safe reservation logic (locking + optimistic versioning)
-- [x] Background job releasing stale reservations — `sweeper.py`
-- [x] Tests simulating parallel orders proving no overselling
-- [x] English/Hindi/Gujarati localisation, no hard-coded user-facing strings
-- [x] README with setup + run instructions
-- [x] Screenshot of the passing test report — `docs/test-report.png`
-- [ ] Push to GitHub and submit the repository link
