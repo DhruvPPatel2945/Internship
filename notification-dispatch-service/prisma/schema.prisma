@@ -1,0 +1,123 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+
+enum Channel { EMAIL SMS WHATSAPP }
+enum NotificationStatus { QUEUED PROCESSING SENT FAILED DEAD_LETTER CANCELLED }
+enum Role { ADMIN TEACHER STAFF }
+
+model User {
+  id String @id @default(uuid())
+  name String
+  email String @unique
+  passwordHash String @map("password_hash")
+  role Role @default(ADMIN)
+  templates Template[]
+  apiKeys ApiKey[]
+  createdAt DateTime @default(now()) @map("created_at")
+  @@map("users")
+}
+model ApiKey {
+  id String @id @default(uuid())
+  name String
+  keyHash String @unique @map("key_hash")
+  userId String @map("user_id")
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isActive Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([userId])
+  @@map("api_keys")
+}
+model Batch {
+  id String @id @default(uuid())
+  name String
+  examType String @map("exam_type") // JEE, NEET, UPSC, SSC
+  recipients Recipient[]
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([examType])
+  @@map("batches")
+}
+model Recipient {
+  id String @id @default(uuid())
+  name String
+  email String?
+  phone String?
+  whatsappNumber String? @map("whatsapp_number")
+  batchId String? @map("batch_id")
+  batch Batch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  notifications Notification[]
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([batchId])
+  @@index([email])
+  @@index([phone])
+  @@map("recipients")
+}
+model Template {
+  id String @id @default(uuid())
+  name String
+  channel Channel
+  subject String?
+  body String
+  variables Json @default("[]")
+  isActive Boolean @default(true) @map("is_active")
+  createdById String? @map("created_by_id")
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  notifications Notification[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@unique([name, channel])
+  @@index([channel, isActive])
+  @@map("templates")
+}
+model Notification {
+  id String @id @default(uuid())
+  templateId String @map("template_id")
+  template Template @relation(fields: [templateId], references: [id])
+  recipientId String? @map("recipient_id")
+  recipient Recipient? @relation(fields: [recipientId], references: [id], onDelete: SetNull)
+  channel Channel
+  destination String
+  payload Json @default("{}")
+  renderedSubject String? @map("rendered_subject")
+  renderedBody String @map("rendered_body")
+  status NotificationStatus @default(QUEUED)
+  priority Int @default(5)
+  scheduledAt DateTime? @map("scheduled_at")
+  attempts Int @default(0)
+  maxAttempts Int @default(5) @map("max_attempts")
+  lastError String? @map("last_error")
+  providerMessageId String? @map("provider_message_id")
+  idempotencyKey String? @unique @map("idempotency_key")
+  sentAt DateTime? @map("sent_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  attemptLogs NotificationAttempt[]
+  deadLetter DeadLetter?
+  @@index([status, scheduledAt])
+  @@index([channel, status])
+  @@index([recipientId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("notifications")
+}
+model NotificationAttempt {
+  id String @id @default(uuid())
+  notificationId String @map("notification_id")
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  attemptNumber Int @map("attempt_number")
+  status String
+  error String?
+  providerResponse Json?
+  attemptedAt DateTime @default(now()) @map("attempted_at")
+  @@index([notificationId, attemptedAt])
+  @@map("notification_attempts")
+}
+model DeadLetter {
+  id String @id @default(uuid())
+  notificationId String @unique @map("notification_id")
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  reason String
+  payload Json
+  movedAt DateTime @default(now()) @map("moved_at")
+  retriedAt DateTime? @map("retried_at")
+  @@index([movedAt(sort: Desc)])
+  @@map("dead_letter_queue")
+}
