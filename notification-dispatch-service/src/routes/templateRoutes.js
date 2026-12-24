@@ -1,0 +1,15 @@
+const router = require('express').Router();
+const { z } = require('zod');
+const prisma = require('../config/prisma');
+const auth = require('../middleware/auth');
+const validate = require('../middleware/validate');
+const { ok } = require('../utils/response');
+const { parsePagination, pageMeta } = require('../utils/pagination');
+router.use(auth);
+const schema = z.object({ name: z.string().min(2), channel: z.enum(['EMAIL','SMS','WHATSAPP']), subject: z.string().optional(), body: z.string().min(2), variables: z.array(z.string()).default([]), isActive: z.boolean().optional() });
+router.post('/', validate(schema), async (req, res, next) => { try { ok(res, await prisma.template.create({ data: { ...req.body, createdById: req.user.id } }), 201); } catch(e){next(e);} });
+router.get('/', async (req, res, next) => { try { const {page,limit,skip}=parsePagination(req.query); const where={}; if(req.query.channel) where.channel=req.query.channel; if(req.query.search) where.name={contains:req.query.search,mode:'insensitive'}; const [total,items]=await Promise.all([prisma.template.count({where}),prisma.template.findMany({where,skip,take:limit,orderBy:{createdAt:'desc'}})]); ok(res,items,200,pageMeta(total,page,limit)); } catch(e){next(e);} });
+router.get('/:id', async (req,res,next)=>{ try{ const t=await prisma.template.findUnique({where:{id:req.params.id}}); if(!t) return res.status(404).json({success:false,error:{code:'NOT_FOUND',message:'Template not found'},requestId:req.requestId}); ok(res,t);}catch(e){next(e);} });
+router.patch('/:id', validate(schema.partial()), async (req,res,next)=>{ try{ ok(res, await prisma.template.update({where:{id:req.params.id},data:req.body})); }catch(e){next(e);} });
+router.delete('/:id', async (req,res,next)=>{ try{ ok(res, await prisma.template.update({where:{id:req.params.id},data:{isActive:false}})); }catch(e){next(e);} });
+module.exports = router;
