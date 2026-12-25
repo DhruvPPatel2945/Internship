@@ -1,0 +1,13 @@
+const router = require('express').Router();
+const { z } = require('zod');
+const prisma = require('../config/prisma');
+const auth = require('../middleware/auth');
+const validate = require('../middleware/validate');
+const { ok } = require('../utils/response');
+const { parsePagination, pageMeta } = require('../utils/pagination');
+router.use(auth);
+router.post('/batches', validate(z.object({ name: z.string().min(2), examType: z.string().min(2) })), async (req,res,next)=>{ try{ ok(res, await prisma.batch.create({data:req.body}),201);}catch(e){next(e);} });
+router.get('/batches', async (req,res,next)=>{ try{ ok(res, await prisma.batch.findMany({orderBy:{createdAt:'desc'},include:{_count:{select:{recipients:true}}}})); }catch(e){next(e);} });
+router.post('/', validate(z.object({ name:z.string().min(2), email:z.string().email().optional(), phone:z.string().optional(), whatsappNumber:z.string().optional(), batchId:z.string().uuid().optional() })), async (req,res,next)=>{ try{ ok(res, await prisma.recipient.create({data:req.body}),201);}catch(e){next(e);} });
+router.get('/', async (req,res,next)=>{ try{ const {page,limit,skip}=parsePagination(req.query); const where={}; if(req.query.batchId) where.batchId=req.query.batchId; const [total,items]=await Promise.all([prisma.recipient.count({where}),prisma.recipient.findMany({where,skip,take:limit,orderBy:{createdAt:'desc'},include:{batch:true}})]); ok(res,items,200,pageMeta(total,page,limit)); }catch(e){next(e);} });
+module.exports = router;

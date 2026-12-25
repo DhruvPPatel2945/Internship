@@ -24,6 +24,8 @@ app.get('/health', async (req, res) => {
 
 app.use('/api/v1/auth', require('./routes/authRoutes'));
 app.use('/api/v1/templates', require('./routes/templateRoutes'));
+app.use('/api/v1/recipients', require('./routes/recipientRoutes'));
+app.use('/api/v1/notifications', require('./routes/notificationRoutes'));
 
 app.use((req, res) => res.status(404).json({ success: false, error: { code: 'ROUTE_NOT_FOUND', message: 'Route not found' }, requestId: req.requestId }));
 app.use(errorHandler);
