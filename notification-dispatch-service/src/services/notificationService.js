@@ -1,6 +1,7 @@
 const prisma = require('../config/prisma');
 const { ApiError } = require('../utils/errors');
 const { render } = require('../utils/templateRenderer');
+const { enqueue } = require('./queueService');
 const env = require('../config/env');
 
 function destinationFor(channel, recipient, direct) {
@@ -47,6 +48,7 @@ async function createOne(input) {
       idempotencyKey: input.idempotencyKey || null
     }
   });
+  await enqueue(notification);
   return { notification, duplicate: false };
 }
 
