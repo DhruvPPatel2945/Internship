@@ -1,6 +1,7 @@
 const { Worker } = require('bullmq');
 const connection = require('../config/redis');
 const prisma = require('../config/prisma');
+const env = require('../config/env');
 const provider = require('../providers');
 
 function startWorker(channel, queueName) {
@@ -32,12 +33,13 @@ function startWorker(channel, queueName) {
           where: { id: notification.id },
           data: { status: 'FAILED', lastError: err.message }
         });
-        throw err;
+        throw err; // BullMQ retries with exponential backoff
       }
     },
     {
       connection,
-      concurrency: 20
+      concurrency: 20,
+      limiter: { max: env.ratePerMin[channel], duration: 60000 } // per-channel rate limiting
     }
   );
 
@@ -54,7 +56,7 @@ const workers = [
   startWorker('SMS', 'notifications-sms'),
   startWorker('WHATSAPP', 'notifications-whatsapp')
 ];
-console.log('Workers started for EMAIL, SMS, WHATSAPP queues');
+console.log('Workers started. Rate/min:', env.ratePerMin);
 process.on('SIGTERM', async () => {
   await Promise.all(workers.map(w => w.close()));
   process.exit(0);

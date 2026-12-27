@@ -1,5 +1,6 @@
 const { Queue } = require('bullmq');
 const connection = require('../config/redis');
+const env = require('../config/env');
 
 const queues = {
   EMAIL: new Queue('notifications-email', { connection }),
@@ -18,6 +19,8 @@ async function enqueue(notification) {
       jobId: notification.id,
       delay,
       priority: notification.priority,
+      attempts: env.maxAttempts,
+      backoff: { type: 'exponential', delay: env.backoffDelayMs }, // 3s, 6s, 12s, 24s...
       removeOnComplete: 1000,
       removeOnFail: false
     }
