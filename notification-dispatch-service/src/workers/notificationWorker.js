@@ -43,9 +43,24 @@ function startWorker(channel, queueName) {
     }
   );
 
-  worker.on('failed', (job, err) => {
+  worker.on('failed', async (job, err) => {
     if (!job) return;
     console.log(channel, 'job failed', job.id, 'attempt', job.attemptsMade, err.message);
+    if (job.attemptsMade >= (job.opts.attempts || env.maxAttempts)) {
+      const notification = await prisma.notification.findUnique({ where: { id: job.data.notificationId } });
+      if (!notification) return;
+      await prisma.notification.update({ where: { id: notification.id }, data: { status: 'DEAD_LETTER', lastError: err.message } });
+      await prisma.deadLetter.upsert({
+        where: { notificationId: notification.id },
+        update: { reason: err.message, movedAt: new Date(), retriedAt: null },
+        create: {
+          notificationId: notification.id,
+          reason: err.message,
+          payload: { channel: notification.channel, destination: notification.destination, body: notification.renderedBody }
+        }
+      });
+      console.log(channel, 'moved to DLQ', notification.id);
+    }
   });
 
   return worker;
