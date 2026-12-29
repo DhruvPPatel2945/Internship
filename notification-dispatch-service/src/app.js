@@ -2,6 +2,9 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const swaggerUi = require('swagger-ui-express');
+const YAML = require('yamljs');
+const path = require('path');
 const requestId = require('./middleware/requestId');
 const errorHandler = require('./middleware/errorHandler');
 const prisma = require('./config/prisma');
@@ -21,6 +24,13 @@ app.get('/health', async (req, res) => {
     res.status(503).json({ success: false, error: { code: 'DB_DOWN', message: 'Database not reachable' }, requestId: req.requestId });
   }
 });
+
+try {
+  const doc = YAML.load(path.join(__dirname, 'docs', 'openapi.yaml'));
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(doc));
+} catch (e) {
+  console.warn('Swagger load failed', e.message);
+}
 
 app.use('/api/v1/auth', require('./routes/authRoutes'));
 app.use('/api/v1/templates', require('./routes/templateRoutes'));

@@ -1,0 +1,61 @@
+openapi: 3.0.3
+info:
+  title: Notification Dispatch Service - EdTech
+  version: 1.0.0
+  description: Queue-backed Email/SMS/WhatsApp notifications from templates, with retries, per-channel rate limits and dead-letter handling.
+servers: [{ url: http://localhost:4000 }]
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    apiKeyAuth: { type: apiKey, in: header, name: x-api-key }
+  schemas:
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        error: { type: object, properties: { code: {type: string}, message: {type: string}, details: {type: object} } }
+        requestId: { type: string }
+security: [{ bearerAuth: [] }, { apiKeyAuth: [] }]
+paths:
+  /health:
+    get: { summary: Health check, security: [], responses: { '200': { description: OK } } }
+  /api/v1/auth/register:
+    post: { summary: Register admin/teacher, security: [], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name,email,password], properties: { name: {type: string}, email: {type: string}, password: {type: string} } } } } }, responses: { '201': {description: Created}, '422': {description: Validation error} } }
+  /api/v1/auth/login:
+    post: { summary: Login and get JWT, security: [], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email,password], properties: { email: {type: string, example: admin@institute.example}, password: {type: string, example: Admin@123} } } } } }, responses: { '200': {description: Token}, '401': {description: Invalid credentials} } }
+  /api/v1/auth/api-keys:
+    post: { summary: Create API key, requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: {type: string} } } } } }, responses: { '201': {description: Created} } }
+  /api/v1/templates:
+    post: { summary: Create template, requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name,channel,body], properties: { name: {type: string, example: fee_reminder}, channel: {type: string, enum: [EMAIL,SMS,WHATSAPP]}, subject: {type: string}, body: {type: string, example: "Hello {{name}}, fee Rs.{{amount}} due {{dueDate}}"}, variables: {type: array, items: {type: string}} } } } } }, responses: { '201': {description: Created} } }
+    get: { summary: List templates with pagination, parameters: [{name: page, in: query, schema: {type: integer}}, {name: limit, in: query, schema: {type: integer}}, {name: channel, in: query, schema: {type: string}}], responses: { '200': {description: OK} } }
+  /api/v1/templates/{id}:
+    get: { summary: Get template, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: { '200': {description: OK} } }
+    patch: { summary: Update template, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: { '200': {description: OK} } }
+    delete: { summary: Deactivate template, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: { '200': {description: OK} } }
+  /api/v1/recipients/batches:
+    post: { summary: Create batch, responses: { '201': {description: Created} } }
+    get: { summary: List batches, responses: { '200': {description: OK} } }
+  /api/v1/recipients:
+    post: { summary: Create student recipient, responses: { '201': {description: Created} } }
+    get: { summary: List recipients paginated, parameters: [{name: page, in: query, schema: {type: integer}}, {name: limit, in: query, schema: {type: integer}}, {name: batchId, in: query, schema: {type: string}}], responses: { '200': {description: OK} } }
+  /api/v1/notifications:
+    post: { summary: Queue single notification, requestBody: { required: true, content: { application/json: { schema: { type: object, required: [templateId,channel], properties: { templateId: {type: string}, channel: {type: string, enum: [EMAIL,SMS,WHATSAPP]}, recipientId: {type: string}, destination: {type: string}, payload: {type: object}, priority: {type: string, enum: [HIGH,NORMAL,LOW]}, scheduledAt: {type: string, format: date-time}, idempotencyKey: {type: string} } } } } }, responses: { '202': {description: Queued}, '422': {description: Validation / missing variables} } }
+    get: { summary: List notifications paginated and filtered, parameters: [{name: page, in: query, schema: {type: integer}}, {name: limit, in: query, schema: {type: integer}}, {name: status, in: query, schema: {type: string}}, {name: channel, in: query, schema: {type: string}}], responses: { '200': {description: OK} } }
+  /api/v1/notifications/bulk:
+    post: { summary: Queue bulk notification to batch or recipient list (max 1000), responses: { '202': {description: Queued} } }
+  /api/v1/notifications/{id}:
+    get: { summary: Get notification with attempts, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: { '200': {description: OK} } }
+  /api/v1/notifications/{id}/status:
+    get: { summary: Status endpoint, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: { '200': {description: Status} } }
+  /api/v1/notifications/{id}/attempts:
+    get: { summary: Attempt history, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: { '200': {description: OK} } }
+  /api/v1/notifications/{id}/cancel:
+    post: { summary: Cancel queued notification, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: { '200': {description: Cancelled} } }
+  /api/v1/status/queues:
+    get: { summary: Queue counts and per-channel rate limits, responses: { '200': {description: OK} } }
+  /api/v1/dead-letter:
+    get: { summary: List dead-letter notifications, parameters: [{name: page, in: query, schema: {type: integer}}, {name: limit, in: query, schema: {type: integer}}], responses: { '200': {description: OK} } }
+  /api/v1/dead-letter/{id}/retry:
+    post: { summary: Retry dead letter, optionally fix destination, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: { '202': {description: Re-queued} } }
+  /api/v1/dead-letter/{id}:
+    delete: { summary: Delete dead letter record, parameters: [{name: id, in: path, required: true, schema: {type: string}}], responses: { '200': {description: Deleted} } }
